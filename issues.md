@@ -71,3 +71,10 @@ One issue is one pull request, on a branch named `issue-<n>-<slug>`. Numbers are
 - Status: review
 - Do: With the setting `issues-directory`, `roadmap-order` and `status-report` also read one Markdown file per issue from its `open` and `done` subdirectories. Add `close-merged-issue`, which moves the issue named by a merged branch from `open` to `done` with `Status: done` and a `Merged:` line when its status is `review`, and regenerates the roadmap story table. Add the reusable workflow `close-merged-issue.yml`, which runs it after a merge and commits to the base branch, so pull requests no longer edit a shared issue list or the generated table.
 - Done when: tests cover the move, an issue not in review staying open, a branch without an issue, a retry after the issue was closed, and reading per-issue files in both tools.
+
+
+## Issue 12: Close merged issues on a protected base branch
+
+- Status: review
+- Do: `close-merged-issue.yml` pushes its commit to the base branch with `GITHUB_TOKEN`, which a protected branch rejects, so on such a repository every run fails. The script then retries five times as if it had lost a race. Add the optional secret `push-token` to the reusable workflow and check the calling repository out with it (falling back to `GITHUB_TOKEN`), so the push is made by a token allowed to bypass the protection. Make the script tell a rejection from a race: when the push fails and the base branch has not moved, fail at once with a message that names `push-token`.
+- Done when: tests cover a rejected push (one attempt, the message, the branch unchanged), the race still retrying, and the workflow declaring the optional secret and using it for the checkout.

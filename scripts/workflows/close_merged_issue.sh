@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Move the issue of a merged pull request to done, regenerate the roadmap story table, and commit
 # that to the base branch. Each attempt starts again from the latest base branch, so two runs that
-# race only retry. Run it in a checkout that holds nothing but the calling repository.
+# race only retry; a push rejected while the base branch did not move fails at once. Run it in a checkout that holds nothing but the calling repository.
 # Usage: DEVOPS_TOOLS_VERSION=<sha> BASE_BRANCH=<name> HEAD_BRANCH=<name> \
 #        PULL_REQUEST_NUMBER=<number> MERGED_AT=<UTC timestamp> [SETTINGS_FILE=<path>] \
 #        [RETRY_DELAY_SECONDS=<seconds>] close_merged_issue.sh
@@ -25,9 +25,17 @@ for ((attempt = 1; attempt <= maximum_attempt_count; attempt++)); do
         echo "nothing to commit"
         exit 0
     fi
+    fetched_base_commit="$(git rev-parse HEAD)"
     git commit -m "Close the issue of pull request #$PULL_REQUEST_NUMBER"
     if git push origin "HEAD:$BASE_BRANCH"; then
         exit 0
+    fi
+    remote_base_commit="$(git ls-remote origin "refs/heads/$BASE_BRANCH" | cut -f1)"
+    if [ "$remote_base_commit" = "$fetched_base_commit" ]; then
+        echo "the push was rejected, not raced: $BASE_BRANCH did not move." >&2
+        echo "A protected branch rejects GITHUB_TOKEN; pass the push-token secret to the" >&2
+        echo "close-merged-issue workflow with a token allowed to push to $BASE_BRANCH." >&2
+        exit 1
     fi
     echo "the push lost a race on attempt $attempt; starting again"
     sleep "$((attempt * retry_delay_seconds))"

@@ -248,3 +248,33 @@ def test_the_close_script_starts_again_when_its_push_loses_a_race(close_script_w
     assert completed.returncode == 0, completed.stderr
     subjects = run_git(close_script_workspace["origin"], "log", "--format=%s", "main").splitlines()
     assert subjects[:2] == ["Close the issue of pull request #7", "rival merge"]
+
+
+def test_the_close_script_fails_at_once_when_its_push_is_rejected(close_script_workspace):
+    """
+    What: close_merged_issue.sh.
+    When: origin rejects the push (a protected branch) and main did not move.
+    Then: the script fails after one attempt, names the push-token secret, and main is unchanged.
+    """
+    origin = close_script_workspace["origin"]
+    hook = origin / "hooks" / "pre-receive"
+    hook.write_text("#!/usr/bin/env bash\necho protected >&2\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    head_before = run_git(origin, "rev-parse", "main")
+    completed = run_close_script(close_script_workspace, FAKE_UVX_CHANGES_A_FILE)
+    assert completed.returncode == 1
+    assert "push-token" in completed.stderr
+    assert "lost a race" not in completed.stdout
+    assert run_git(origin, "rev-parse", "main") == head_before
+
+
+def test_the_close_workflow_pushes_with_the_optional_push_token():
+    """
+    What: close-merged-issue.yml.
+    When: the workflow is read.
+    Then: it declares an optional `push-token` secret and checks the caller out with it,
+    falling back to GITHUB_TOKEN.
+    """
+    workflow_text = (WORKFLOW_DIRECTORY / "close-merged-issue.yml").read_text(encoding="utf-8")
+    assert re.search(r"secrets:\n\s+push-token:\n(?:\s+.*\n)*?\s+required: false", workflow_text)
+    assert "token: ${{ secrets.push-token || github.token }}" in workflow_text

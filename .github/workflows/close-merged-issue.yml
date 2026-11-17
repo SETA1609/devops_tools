@@ -1,6 +1,7 @@
 # Reusable: after a pull request merges, move its issue file from open to done, regenerate the
 # roadmap story table, and commit that to the base branch. The caller runs it on
-# `pull_request: types: [closed]` with contents: write. There is no concurrency group, because
+# `pull_request: types: [closed]` with contents: write. A protected base branch rejects pushes
+# made with GITHUB_TOKEN; the caller then passes a `push-token` allowed to push there. There is no concurrency group, because
 # GitHub cancels waiting runs of a group and an issue would stay open: the script retries from
 # the latest base branch instead, so two runs that race only retry.
 name: Close merged issue
@@ -17,6 +18,10 @@ on:
         required: false
         type: string
         default: ""
+    secrets:
+      push-token:
+        description: Token used to push the closing commit, for a protected base branch that rejects GITHUB_TOKEN. A fine-grained personal access token or GitHub App token with contents write, allowed to bypass the protection. Empty means GITHUB_TOKEN.
+        required: false
 
 permissions:
   contents: write
@@ -52,6 +57,7 @@ jobs:
           path: calling-repository
           ref: ${{ github.event.pull_request.base.ref }}
           fetch-depth: 0
+          token: ${{ secrets.push-token || github.token }}
 
       - name: Close the issue and commit
         working-directory: calling-repository

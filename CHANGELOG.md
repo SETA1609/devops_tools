@@ -4,6 +4,11 @@ Newest first. Each entry names its issue from `issues.md`.
 
 ## Unreleased
 
+### Issue 12: Close merged issues on a protected base branch
+
+- Workflow: `close-merged-issue.yml` takes an optional `push-token` secret and pushes with it, for a protected base branch that rejects `GITHUB_TOKEN`.
+- `close_merged_issue.sh`: a push rejected while the base branch did not move fails at once with a message naming `push-token`, instead of retrying as if it had lost a race.
+
 ### Issue 11: One file per issue, closed when its pull request merges
 
 - Settings: `issues-directory` makes `roadmap-order` and `status-report` read one Markdown file per issue from its `open` and `done` subdirectories.

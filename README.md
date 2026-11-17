@@ -155,7 +155,7 @@ jobs:
       devops-tools-version: <sha>
 ```
 
-The caller's `permissions` are the most a reusable workflow gets. Pushes the rebase makes with `GITHUB_TOKEN` do not trigger other workflows.
+The caller's `permissions` are the most a reusable workflow gets. A protected base branch rejects the push `close-merged-issue.yml` makes with `GITHUB_TOKEN`; store a token allowed to push there (a fine-grained personal access token or a GitHub App token with contents write, whose owner may bypass the protection) as a repository secret and pass it: `secrets: { push-token: ${{ secrets.ISSUE_CLOSER_TOKEN }} }`. Pushes the rebase makes with `GITHUB_TOKEN` do not trigger other workflows.
 
 ## Toolchain container
 
