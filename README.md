@@ -75,7 +75,7 @@ These print plain output for CI; wrap one in `devops-tools run <name> -- ...` to
 | `changelog-fragments check [--branch B]` | Each pull request adds `changes/<issue-id>.md` instead of editing the changelog. Checks every fragment, and with `--branch` that the branch's issue has one. |
 | `changelog-fragments preview` | Prints the unreleased entries, newest first. |
 | `changelog-fragments release --section-title T` | Moves the fragments into the changelog under `## T`, with `(#N)` from squash merge subjects, and deletes them. |
-| `close-merged-issue --branch B --pull-request-number N --merge-date D` | Needs `issues-directory`. Moves the issue named by the merged branch from `open/` to `done/` with `Status: done` and a `Merged:` line, when its status is `review`; other statuses stay open. Regenerates the roadmap story table. Commits nothing; the `close-merged-issue.yml` reusable workflow commits to the base branch. |
+| `close-merged-issue --branch B --pull-request-number N --merge-date D` | Needs `issues-directory`. Moves the issue named by the merged branch from `open/` to the closed directory (`closed-issues-directory`, `done/` by default) with `Status: done` and a `Merged:` line, when its status is `review`; other statuses stay open. With `issue-status-lines = false` the directory is the status: the issue always closes, loses any `Status` line, and gets its `Merged:` line under the heading. With `story-closed-checklist`, it is ticked in a `**Closed issues:**` checklist in the story file whose `## <story-id>` heading names its story (`story-id-pattern`). With `flush-closed-issues-at = N`, once the closed directory holds N files, those ticked in a story are deleted. Regenerates the roadmap story table. Commits nothing; the `close-merged-issue.yml` reusable workflow commits to the base branch, so it works the same for pull requests into story branches. |
 | `check-submodule-pins [--json]` | Checks that every submodule pointer is a commit on its upstream branch, not only on a pull request ref. Suggests a commit on the branch with the same tree. |
 
 All three take `--repository PATH` (default: the current directory) and `--settings-file PATH`.
@@ -93,6 +93,12 @@ changelog-file = "CHANGELOG.md"                            # fragments and the r
 keep-both-added-lines = ["docs/stories/*.md"]             # more files the rebase merges like the changelog
 regenerate-roadmap-on-rebase = true                        # rebuild the roadmap story table when rebasing
 issues-directory = "docs/issues"                           # one file per issue in open/ and done/
+closed-issues-directory = "closed"                         # the closed subdirectory (default done)
+issue-status-lines = false                                 # the directory is the status (default true)
+story-id-pattern = 'S[0-9]{2}'                             # an issue's story: first match in its ID
+story-closed-checklist = true                              # tick a closed issue in its story file
+flush-closed-issues-at = 10                                # delete ticked closed files at 10 (0 = never)
+story-branch-pattern = 'S[0-9]{2}-.+'                      # story branches need no changelog fragment
 ```
 
 Branch names are `<issue-id>-<slug>` or `agent/<agent-name>/<issue-id>-<slug>`, matched ignoring case.
@@ -154,6 +160,8 @@ jobs:
     with:
       devops-tools-version: <sha>
 ```
+
+With one branch per story, a caller of `rebase-open-branches.yml` runs on pushes to the main branch and to every story branch and passes the pushed branch as `target-branch: ${{ github.ref_name }}`, so issue pull requests follow their story branch and story pull requests follow the main branch. `close-merged-issue.yml` already commits to the merged pull request's base branch.
 
 The caller's `permissions` are the most a reusable workflow gets. Pushes the rebase makes with `GITHUB_TOKEN` do not trigger other workflows.
 

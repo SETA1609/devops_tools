@@ -45,13 +45,20 @@ def build_repository_settings(table: dict[str, object], source_name: str) -> Rep
             f"known: {', '.join(sorted(field_names_by_key))}"
         )
     default_settings = RepositorySettings()
-    values: dict[str, str | bool | tuple[str, ...]] = {}
+    values: dict[str, str | bool | int | tuple[str, ...]] = {}
     for key, value in table.items():
         field_name = field_names_by_key[key]
         if isinstance(getattr(default_settings, field_name), bool):
             if not isinstance(value, bool):
                 raise RepositorySettingsError(
                     f"{source_name}: [tool.devops-tools] {key} must be true or false"
+                )
+            values[field_name] = value
+            continue
+        if isinstance(getattr(default_settings, field_name), int):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise RepositorySettingsError(
+                    f"{source_name}: [tool.devops-tools] {key} must be a whole number, 0 or more"
                 )
             values[field_name] = value
             continue
@@ -65,6 +72,16 @@ def build_repository_settings(table: dict[str, object], source_name: str) -> Rep
         values[field_name] = value
     settings = RepositorySettings(**values)
     validate_issue_id_pattern(settings.issue_id_pattern, source_name)
+    for key, pattern in (
+        ("story-id-pattern", settings.story_id_pattern),
+        ("story-branch-pattern", settings.story_branch_pattern),
+    ):
+        validate_optional_pattern(key, pattern, source_name)
+    if settings.flush_closed_issues_at and not settings.story_closed_checklist:
+        raise RepositorySettingsError(
+            f"{source_name}: flush-closed-issues-at needs story-closed-checklist = true, "
+            "so a flushed issue is still listed in its story"
+        )
     if container_table is None:
         return settings
     if not isinstance(container_table, dict):
@@ -251,6 +268,19 @@ def validate_issue_id_pattern(issue_id_pattern: str, source_name: str) -> None:
         raise RepositorySettingsError(f"{source_name}: issue-id-pattern must not have named groups")
     if compiled_pattern.fullmatch(""):
         raise RepositorySettingsError(f"{source_name}: issue-id-pattern matches empty text")
+
+
+def validate_optional_pattern(key: str, pattern: str, source_name: str) -> None:
+    if not pattern:
+        return
+    try:
+        compiled_pattern = re.compile(pattern)
+    except re.error as pattern_error:
+        raise RepositorySettingsError(
+            f"{source_name}: {key} is not a regular expression: {pattern_error}"
+        ) from pattern_error
+    if compiled_pattern.fullmatch(""):
+        raise RepositorySettingsError(f"{source_name}: {key} matches empty text")
 
 
 def read_repository_settings(

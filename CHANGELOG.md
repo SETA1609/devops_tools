@@ -4,6 +4,15 @@ Newest first. Each entry names its issue from `issues.md`.
 
 ## Unreleased
 
+### Issue 12: Story branches, the directory as status, and flushed closed issues
+
+- Settings: `closed-issues-directory`, `issue-status-lines`, `story-id-pattern`, `story-closed-checklist`, `flush-closed-issues-at` (a whole number), and `story-branch-pattern`. All are opt-in; the defaults keep the old behaviour.
+- `close-merged-issue`: without status lines, a merged issue always closes, loses its `Status` line, and gets its `Merged:` line under the heading. It can tick the issue in its story's `**Closed issues:**` checklist and flush the ticked closed files once the closed directory is full.
+- `roadmap-order`: reads the closed directory from the settings, takes an issue's status from its directory without status lines, counts every ticked issue as finished, and finds stories with `story-id-pattern`.
+- `changelog-fragments check`: a branch matching `story-branch-pattern` needs no fragment.
+- `status-report`: an open issue file without a `Status` line reads as `todo`.
+- Workflow: `rebase-open-branches.yml` takes `target-branch`.
+
 ### Issue 11: One file per issue, closed when its pull request merges
 
 - Settings: `issues-directory` makes `roadmap-order` and `status-report` read one Markdown file per issue from its `open` and `done` subdirectories.

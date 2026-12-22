@@ -15,6 +15,11 @@ on:
         required: false
         type: string
         default: ""
+      target-branch:
+        description: Branch to rebase the open pull requests against it onto. Empty means main-branch from the settings. A caller that runs on pushes to several branches passes the pushed one.
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -56,4 +61,5 @@ jobs:
           DEVOPS_TOOLS_VERSION: ${{ inputs.devops-tools-version }}
           SETTINGS_FILE: ${{ inputs.settings-file }}
           GITHUB_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: ${{ inputs.target-branch }}
         run: bash "$GITHUB_WORKSPACE/devops-tools-checkout/scripts/workflows/run_rebase_open_branches.sh"

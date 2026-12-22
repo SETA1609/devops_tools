@@ -272,6 +272,8 @@ def check_changelog_fragments(
     )
     if branch_name is None:
         return problems
+    if settings.story_branch_pattern and re.fullmatch(settings.story_branch_pattern, branch_name):
+        return problems
     issue_id = find_issue_id_in_branch_name(branch_name, settings)
     if issue_id is None:
         problems.append(

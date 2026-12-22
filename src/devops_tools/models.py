@@ -12,6 +12,7 @@ from devops_tools.constants import (
     DEFAULT_AGENT_HOME_VOLUME,
     DEFAULT_CHANGELOG_FILE,
     DEFAULT_CHANGES_DIRECTORY,
+    DEFAULT_CLOSED_ISSUES_DIRECTORY,
     DEFAULT_CONTAINER_HOME_DIRECTORY,
     DEFAULT_DOCKERFILE,
     DEFAULT_DOCS_CACHE_DIRECTORY,
@@ -93,7 +94,16 @@ class RepositorySettings:
     `docs_cache_directory` is where fetch-docs saves downloads.
     `regenerate_roadmap_on_rebase` makes rebase-open-branches rebuild the generated story table
     in `roadmap_file` instead of merging it line by line. `issues_directory`, when set, holds
-    one file per issue in its `open` and `done` subdirectories, read beside the story files.
+    one file per issue in its `open` subdirectory and its `closed_issues_directory` subdirectory
+    (`done` by default), read beside the story files. With `issue_status_lines` false, the
+    directory is an issue's status: open or closed, and a merged pull request closes its issue
+    whatever the file says. `story_id_pattern` finds an issue's story in its ID (the first
+    match); empty means the text before the ID's last `-`. With `story_closed_checklist`,
+    closing an issue ticks it in a `**Closed issues:**` checklist of its story file, and
+    `roadmap-order` counts every ticked issue as finished. `flush_closed_issues_at`, when not 0,
+    deletes the closed issue files that are ticked in their story once the closed directory
+    holds that many. A branch matching `story_branch_pattern` collects the issues of one story;
+    it needs no changelog fragment of its own.
     """
 
     main_branch: str = DEFAULT_MAIN_BRANCH
@@ -107,6 +117,12 @@ class RepositorySettings:
     docs_cache_directory: str = DEFAULT_DOCS_CACHE_DIRECTORY
     regenerate_roadmap_on_rebase: bool = False
     issues_directory: str = ""
+    closed_issues_directory: str = DEFAULT_CLOSED_ISSUES_DIRECTORY
+    issue_status_lines: bool = True
+    story_id_pattern: str = ""
+    story_closed_checklist: bool = False
+    flush_closed_issues_at: int = 0
+    story_branch_pattern: str = ""
     container: ContainerSettings | None = None
 
 
