@@ -104,6 +104,13 @@ STORY_FILES_SKIPPED = ("README.md", "done.md")
 DONE_STORY_FILE_NAME = "done.md"
 OPEN_ISSUES_DIRECTORY_NAME = "open"
 DONE_ISSUES_DIRECTORY_NAME = "done"
+DEFAULT_CLOSED_ISSUES_DIRECTORY = DONE_ISSUES_DIRECTORY_NAME
+# The checklist of closed issues at the end of a story file (`story-closed-checklist`).
+STORY_CLOSED_CHECKLIST_HEADING = "**Closed issues:**"
+STORY_CLOSED_CHECKLIST_LINE = re.compile(
+    r"^- \[x\] `(?P<issue_id>[^`]+)` (?P<title>.*)$", re.MULTILINE | re.IGNORECASE
+)
+ISSUE_MERGED_LINE_PREFIX = "- Merged: "
 MERGE_DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 STORY_HEADING = re.compile(r"^## (?P<story_id>[A-Za-z][A-Za-z0-9.]*) (?P<title>.*)$", re.MULTILINE)
 ISSUE_HEADING_LINE = re.compile(r"^#### (?P<issue_id>\S+) (?P<title>.+)$")

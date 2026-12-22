@@ -1,12 +1,13 @@
 """
 Order keywords for a roadmap kept as story files: which issues and stories come first, which
 are ready and can run in parallel, which are blocked and by what, and which lie on the critical
-path. The only hand-written inputs are each issue's `Status` and `Needs` lines and the owner's
-`Focus:` line.
+path. The only hand-written inputs are each issue's `Status` and `Needs` lines (or, without
+status lines, the directory an issue file is in) and the owner's `Focus:` line.
     devops-tools roadmap-order [--repository PATH] [--settings-file PATH] show|write|check
 show prints the issue view; write regenerates the story table in the roadmap file between its
 begin and end markers; check exits 1 when that table is stale. Issues in `done` or `review`
-count as finished; `dropped` issues are ignored.
+count as finished; `dropped` issues are ignored. An issue ticked in a story's closed checklist
+is finished, so its file can be flushed without blocking the issues that need it.
 """
 
 from __future__ import annotations
@@ -18,7 +19,6 @@ from collections import defaultdict
 from pathlib import Path
 
 from devops_tools.constants import (
-    DONE_ISSUES_DIRECTORY_NAME,
     DONE_STORY_FILE_NAME,
     EXIT_CODE_USAGE_ERROR,
     FINISHED_ISSUE_STATUSES,
@@ -28,6 +28,7 @@ from devops_tools.constants import (
     OPEN_ISSUES_DIRECTORY_NAME,
     ROADMAP_TABLE_BEGIN,
     ROADMAP_TABLE_END,
+    STORY_CLOSED_CHECKLIST_LINE,
     STORY_HEADING,
 )
 from devops_tools.container import find_repository_root
@@ -38,7 +39,15 @@ from devops_tools.settings import read_repository_settings
 DEFAULT_REPOSITORY_SETTINGS = RepositorySettings()
 
 
-def find_story_id_of_issue(issue_id: str) -> str:
+def find_story_id_of_issue(issue_id: str, story_id_pattern: str = "") -> str:
+    """
+    The story of an issue: the first match of `story_id_pattern` in its ID, or the text before
+    the ID's last `-` when the pattern is empty or does not match.
+    """
+    if story_id_pattern:
+        story_match = re.search(story_id_pattern, issue_id)
+        if story_match is not None:
+            return story_match.group(0)
     return issue_id.rsplit("-", 1)[0]
 
 
@@ -47,9 +56,12 @@ def read_issues_from_text(
     issue_block_pattern: re.Pattern[str],
     issue_id_pattern: str,
     issues_by_id: dict[str, RoadmapIssue],
+    story_id_pattern: str = "",
+    directory_status: str | None = None,
 ) -> None:
     """
-    Add every `#### <issue-id> <title>` entry of `issue_text` to `issues_by_id`.
+    Add every `#### <issue-id> <title>` entry of `issue_text` to `issues_by_id`. With
+    `directory_status`, the issue has that status whatever its `Status` line says.
     """
     for issue_match in issue_block_pattern.finditer(issue_text):
         body = issue_match.group("body")
@@ -62,8 +74,8 @@ def read_issues_from_text(
         issues_by_id[issue_id] = RoadmapIssue(
             issue_id=issue_id,
             title=issue_match.group("title").strip(),
-            story_id=find_story_id_of_issue(issue_id),
-            status=status_match.group("status") if status_match else "todo",
+            story_id=find_story_id_of_issue(issue_id, story_id_pattern),
+            status=directory_status or (status_match.group("status") if status_match else "todo"),
             needed_issue_ids=needed_issue_ids,
         )
 
@@ -72,14 +84,36 @@ def find_issues_directory(repository: Path, settings: RepositorySettings) -> Pat
     return repository / settings.issues_directory if settings.issues_directory else None
 
 
+def read_closed_checklist_issues(
+    story_text: str, story_id_pattern: str, issues_by_id: dict[str, RoadmapIssue]
+) -> None:
+    """
+    Add every issue ticked in the story's closed checklist (`- [x] `<issue-id>` <title>`) to
+    `issues_by_id` as done, unless a story or issue file already holds it.
+    """
+    for checklist_match in STORY_CLOSED_CHECKLIST_LINE.finditer(story_text):
+        issue_id = checklist_match.group("issue_id")
+        if issue_id in issues_by_id:
+            continue
+        issues_by_id[issue_id] = RoadmapIssue(
+            issue_id=issue_id,
+            title=checklist_match.group("title").strip(),
+            story_id=find_story_id_of_issue(issue_id, story_id_pattern),
+            status="done",
+            needed_issue_ids=(),
+        )
+
+
 def read_roadmap_issues(
     stories_directory: Path,
     issue_id_pattern: str = DEFAULT_REPOSITORY_SETTINGS.issue_id_pattern,
     issues_directory: Path | None = None,
+    settings: RepositorySettings = DEFAULT_REPOSITORY_SETTINGS,
 ) -> tuple[dict[str, RoadmapIssue], list[str]]:
     """
-    Every issue in the story files, done.md, and the per-issue files of `issues_directory`, and
-    the story IDs in file and heading order.
+    Every issue in the story files, done.md, the per-issue files of `issues_directory`, and the
+    stories' closed checklists, and the story IDs in file and heading order. `settings` gives
+    the closed directory, whether the directory is the status, and the story ID pattern.
     """
     issue_block_pattern = re.compile(
         rf"^#### (?P<issue_id>{issue_id_pattern}) (?P<title>.*)\n(?P<body>(?:[- ].*\n)*)",
@@ -87,23 +121,54 @@ def read_roadmap_issues(
     )
     issues_by_id: dict[str, RoadmapIssue] = {}
     story_ids_in_order: list[str] = []
+    story_id_pattern = settings.story_id_pattern
+    story_texts: list[str] = []
     for story_file in sorted(stories_directory.glob("*.md")):
         if story_file.name == "README.md":
             continue
         story_text = story_file.read_text(encoding="utf-8")
+        story_texts.append(story_text)
         if story_file.name != DONE_STORY_FILE_NAME:
             for story_match in STORY_HEADING.finditer(story_text):
                 if story_match.group("story_id") not in story_ids_in_order:
                     story_ids_in_order.append(story_match.group("story_id"))
-        read_issues_from_text(story_text, issue_block_pattern, issue_id_pattern, issues_by_id)
+        read_issues_from_text(
+            story_text, issue_block_pattern, issue_id_pattern, issues_by_id, story_id_pattern
+        )
     if issues_directory is not None:
-        for state_name in (OPEN_ISSUES_DIRECTORY_NAME, DONE_ISSUES_DIRECTORY_NAME):
+        closed_directory_name = settings.closed_issues_directory
+        directory_statuses = {OPEN_ISSUES_DIRECTORY_NAME: "todo", closed_directory_name: "done"}
+        for state_name in (OPEN_ISSUES_DIRECTORY_NAME, closed_directory_name):
+            directory_status = (
+                None if settings.issue_status_lines else directory_statuses[state_name]
+            )
             for issue_file in sorted((issues_directory / state_name).glob("*.md")):
                 issue_text = issue_file.read_text(encoding="utf-8")
                 read_issues_from_text(
-                    issue_text, issue_block_pattern, issue_id_pattern, issues_by_id
+                    issue_text,
+                    issue_block_pattern,
+                    issue_id_pattern,
+                    issues_by_id,
+                    story_id_pattern,
+                    directory_status,
                 )
+    for story_text in story_texts:
+        read_closed_checklist_issues(story_text, story_id_pattern, issues_by_id)
     return issues_by_id, story_ids_in_order
+
+
+def read_roadmap_issues_of_repository(
+    repository: Path, settings: RepositorySettings
+) -> tuple[dict[str, RoadmapIssue], list[str]]:
+    """
+    read_roadmap_issues with every path and option taken from the settings.
+    """
+    return read_roadmap_issues(
+        repository / settings.stories_directory,
+        settings.issue_id_pattern,
+        find_issues_directory(repository, settings),
+        settings,
+    )
 
 
 def read_focus_story_ids(focus_file_text: str) -> list[str]:
@@ -191,7 +256,11 @@ def compute_story_blockers(issues_by_id: dict[str, RoadmapIssue]) -> dict[str, s
         if not is_issue_open(issue):
             continue
         for needed_id in list_unfinished_needs(issue, issues_by_id):
-            needed_story_id = find_story_id_of_issue(needed_id)
+            needed_story_id = (
+                issues_by_id[needed_id].story_id
+                if needed_id in issues_by_id
+                else find_story_id_of_issue(needed_id)
+            )
             if needed_story_id != issue.story_id:
                 story_blockers[issue.story_id].add(needed_story_id)
     return story_blockers
@@ -207,7 +276,7 @@ def build_story_table(
     waves = compute_issue_waves(issues_by_id)
     story_blockers = compute_story_blockers(issues_by_id)
     critical_story_ids = {
-        find_story_id_of_issue(issue_id) for issue_id in find_critical_path(issues_by_id, waves)
+        issues_by_id[issue_id].story_id for issue_id in find_critical_path(issues_by_id, waves)
     }
     rows = [
         "| Wave | Story | Keyword | Blocked by | Open issues |",
@@ -318,11 +387,7 @@ def regenerate_roadmap_story_table(repository: Path, settings: RepositorySetting
     Rewrite the story table in the roadmap file from the story files, as `write` does. Return
     True when the file changed. Raises ValueError or OSError when the roadmap cannot be written.
     """
-    issues_by_id, story_ids_in_order = read_roadmap_issues(
-        repository / settings.stories_directory,
-        settings.issue_id_pattern,
-        find_issues_directory(repository, settings),
-    )
+    issues_by_id, story_ids_in_order = read_roadmap_issues_of_repository(repository, settings)
     focus_path = repository / settings.focus_file
     focus_story_ids = (
         read_focus_story_ids(focus_path.read_text(encoding="utf-8")) if focus_path.is_file() else []
@@ -364,11 +429,7 @@ def main(argv: list[str] | None = None) -> int:
     except RepositorySettingsError as settings_error:
         print(settings_error, file=sys.stderr)
         return EXIT_CODE_USAGE_ERROR
-    issues_by_id, story_ids_in_order = read_roadmap_issues(
-        repository / settings.stories_directory,
-        settings.issue_id_pattern,
-        find_issues_directory(repository, settings),
-    )
+    issues_by_id, story_ids_in_order = read_roadmap_issues_of_repository(repository, settings)
     focus_path = repository / settings.focus_file
     focus_story_ids = (
         read_focus_story_ids(focus_path.read_text(encoding="utf-8")) if focus_path.is_file() else []

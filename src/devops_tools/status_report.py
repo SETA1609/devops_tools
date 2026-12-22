@@ -288,21 +288,29 @@ def find_merged_pull_request_number(issue_id: str, main_commit_subjects: list[st
     return None
 
 
-def read_issue_headings_and_statuses(issue_path: Path) -> list[tuple[str, str, str]]:
+def read_issue_headings_and_statuses(
+    issue_path: Path, status_without_line: str | None = None
+) -> list[tuple[str, str, str]]:
     """
     (issue ID, title, status) of each issue in a story file or per-issue file, in file order.
+    With `status_without_line`, an issue heading without a `Status` line has that status (an
+    open per-issue file in a project whose directory is the status); otherwise it is skipped.
     """
     issues: list[tuple[str, str, str]] = []
     heading: tuple[str, str] | None = None
     for line in issue_path.read_text(encoding="utf-8").splitlines():
         heading_match = ISSUE_HEADING_LINE.match(line)
         if heading_match:
+            if heading is not None and status_without_line is not None:
+                issues.append((*heading, status_without_line))
             heading = (heading_match.group("issue_id"), heading_match.group("title"))
             continue
         status_match = ISSUE_STATUS_LINE.match(line)
         if status_match and heading is not None:
             issues.append((*heading, status_match.group("status")))
             heading = None
+    if heading is not None and status_without_line is not None:
+        issues.append((*heading, status_without_line))
     return issues
 
 
@@ -317,7 +325,7 @@ def group_open_issue_files_by_story(
     issues_by_story: dict[str, list[tuple[str, str, str, str]]] = {}
     for issue_file in (issues_directory / OPEN_ISSUES_DIRECTORY_NAME).glob("*.md"):
         label = f"{OPEN_ISSUES_DIRECTORY_NAME}/{issue_file.name}"
-        for issue in read_issue_headings_and_statuses(issue_file):
+        for issue in read_issue_headings_and_statuses(issue_file, "todo"):
             issues_by_story.setdefault(find_story_id_of_issue(issue[0]), []).append((*issue, label))
 
     def order_story(story_id: str) -> tuple[int, str]:
